@@ -1,0 +1,11 @@
+{
+  "main": "src/server.js",
+  "output": "sea-prep.blob",
+  "disableExperimentalSEAWarning": true,
+  "assets": {
+    "index.html": "src/public/index.html",
+    "jsQR.js": "src/public/jsQR.js",
+    "logo.png": "assets/logo.png",
+    "icon.png": "assets/icon.png"
+  }
+}
