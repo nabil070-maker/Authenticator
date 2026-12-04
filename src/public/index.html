@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Authenticator</title>
+<link rel="icon" href="/icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root {
+    --bg: #07121b; --panel: rgba(255,255,255,.05); --line: rgba(120,190,255,.15);
+    --text: #e8f3fb; --muted: #8aa5b8; --accent: #3fc1ff; --accent2: #2b7bff; --bad: #ff6b6b;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  .hidden { display: none !important; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background:
+      radial-gradient(900px 500px at 85% -10%, rgba(63,193,255,.18), transparent 60%),
+      radial-gradient(700px 500px at -10% 110%, rgba(43,123,255,.2), transparent 60%),
+      var(--bg);
+    background-attachment: fixed;
+  }
+  .muted { color: var(--muted); }
+  .err { color: var(--bad); min-height: 20px; font-size: 14px; margin-top: 8px; }
+  .err.ok { color: var(--accent); }
+
+  /* buttons & inputs */
+  .btn {
+    border: 0; border-radius: 12px; padding: 10px 16px; font: 600 14px "Segoe UI", system-ui, sans-serif;
+    color: var(--text); cursor: pointer; transition: transform .12s, filter .12s, background .12s;
+  }
+  .btn:hover { filter: brightness(1.12); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #04131d; }
+  .btn.ghost { background: var(--panel); border: 1px solid var(--line); }
+  input[type=password], input[type=text], input.search {
+    width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line);
+    background: rgba(8,22,33,.7); color: var(--text); font-size: 15px; outline: none;
+  }
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(63,193,255,.18); }
+  input[type=file] { color: var(--muted); }
+
+  /* auth screen */
+  .auth { max-width: 380px; margin: 0 auto; padding: 24px 20px; text-align: center; min-height: 100vh;
+          display: flex; flex-direction: column; justify-content: center; }
+  .hero {
+    width: 100%; max-width: 300px; margin: 0 auto 4px;
+    -webkit-mask-image: radial-gradient(ellipse at center, #000 52%, transparent 76%);
+            mask-image: radial-gradient(ellipse at center, #000 52%, transparent 76%);
+  }
+  .auth h1 { margin: 6px 0 4px; font-size: 24px; }
+  .auth p { margin: 0 0 18px; font-size: 14px; line-height: 1.5; }
+  .form { display: grid; gap: 10px; }
+
+  /* main app */
+  .wrap { max-width: 660px; margin: 0 auto; padding: 22px 16px 60px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; }
+  .brand img { width: 38px; height: 38px; border-radius: 10px; }
+  .actions { display: flex; gap: 8px; }
+  .search { margin-bottom: 8px; }
+
+  .card {
+    display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin: 10px 0;
+    border: 1px solid var(--line); border-radius: 18px; background: var(--panel);
+    backdrop-filter: blur(6px); cursor: pointer; transition: transform .15s, border-color .15s, box-shadow .15s;
+  }
+  .card:hover { border-color: rgba(63,193,255,.5); box-shadow: 0 6px 24px rgba(0,0,0,.25); transform: translateY(-1px); }
+  .avatar { width: 42px; height: 42px; border-radius: 12px; flex: none; display: grid; place-items: center;
+            font-weight: 700; font-size: 18px; color: #04131d; }
+  .info { flex: 1; min-width: 0; }
+  .issuer { font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .label { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .code { font: 600 28px "Cascadia Mono", Consolas, monospace; letter-spacing: 2px; color: var(--accent); transition: color .3s; }
+  .card.low .code { color: var(--bad); }
+
+  .ring { position: relative; width: 44px; height: 44px; flex: none; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 3; }
+  .ring .bg { stroke: rgba(255,255,255,.09); }
+  .ring .fg { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 1s linear, stroke .3s; }
+  .card.low .fg { stroke: var(--bad); }
+  .ring .sec { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--muted); }
+
+  .del { background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; opacity: 0; transition: opacity .15s, color .15s; padding: 4px 6px; }
+  .card:hover .del { opacity: 1; }
+  .del:hover { color: var(--bad); }
+
+  .empty { text-align: center; padding: 50px 10px; color: var(--muted); line-height: 1.6; }
+  .empty b { color: var(--text); font-size: 18px; display: block; margin-bottom: 6px; }
+
+  /* dialogs */
+  dialog { background: #0d1e2c; color: var(--text); border: 1px solid var(--line); border-radius: 20px;
+           padding: 22px; width: min(470px, 92vw); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  dialog::backdrop { background: rgba(2,8,14,.72); backdrop-filter: blur(4px); }
+  dialog h2 { margin: 0 0 14px; font-size: 20px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 14px; background: rgba(255,255,255,.04); padding: 4px; border-radius: 12px; }
+  .tab { flex: 1; border: 0; background: none; color: var(--muted); padding: 8px; border-radius: 9px; cursor: pointer; font: 600 13px "Segoe UI", system-ui, sans-serif; }
+  .tab.active { background: rgba(63,193,255,.16); color: var(--accent); }
+  .pane { display: grid; gap: 10px; }
+  .pane p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+  .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+  #toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px); opacity: 0;
+           background: #11364d; border: 1px solid var(--line); padding: 10px 18px; border-radius: 999px;
+           font-size: 14px; transition: all .25s; pointer-events: none; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+
+<!-- password screen (setup + login) -->
+<section id="view-auth" class="auth hidden">
+  <img class="hero" src="/logo.png" alt="Authenticator">
+  <h1 id="authTitle"></h1>
+  <p id="authSub" class="muted"></p>
+  <div class="form">
+    <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+    <input id="pw2" type="password" placeholder="Repeat password" autocomplete="new-password" class="hidden">
+    <button id="authBtn" class="btn primary"></button>
+    <div id="authMsg" class="err"></div>
+  </div>
+</section>
+
+<!-- main app -->
+<section id="view-app" class="wrap hidden">
+  <header>
+    <div class="brand"><img src="/icon.png" alt=""><span>Authenticator</span></div>
+    <div class="actions">
+      <button class="btn primary" id="openAdd">+ Add</button>
+      <button class="btn ghost" id="openSet">Settings</button>
+      <button class="btn ghost" id="lockBtn">Lock</button>
+    </div>
+  </header>
+  <input id="search" class="search" type="text" placeholder="Search accounts..." autocomplete="off">
+  <div id="list"></div>
+  <div id="empty" class="empty hidden"><b>No accounts yet</b>Click "+ Add" and scan the QR code from any website's 2FA setup page.</div>
+  <div id="nomatch" class="empty hidden">No accounts match your search.</div>
+</section>
+
+<!-- add dialog -->
+<dialog id="addDlg">
+  <h2>Add account</h2>
+  <div class="tabs">
+    <button class="tab active" data-pane="pScreen">Scan screen</button>
+    <button class="tab" data-pane="pImage">From image</button>
+    <button class="tab" data-pane="pManual">Manual</button>
+  </div>
+  <div id="pScreen" class="pane">
+    <p>Open the website's QR code, press the button, and share the tab or window that shows it. It is detected automatically.</p>
+    <button class="btn primary" id="startScan">Start screen scan</button>
+  </div>
+  <div id="pImage" class="pane hidden">
+    <p>Choose a screenshot or saved image that contains the QR code.</p>
+    <input id="file" type="file" accept="image/*">
+  </div>
+  <div id="pManual" class="pane hidden">
+    <input id="mIssuer" type="text" placeholder="Service (e.g. GitHub)" autocomplete="off">
+    <input id="mLabel" type="text" placeholder="Account (e.g. you@mail.com)" autocomplete="off">
+    <input id="mSecret" type="text" placeholder="Secret key (Base32)" autocomplete="off">
+    <button class="btn primary" id="addManual">Add account</button>
+  </div>
+  <div id="addMsg" class="err"></div>
+  <div class="dlg-actions"><button class="btn ghost" id="closeAdd">Close</button></div>
+</dialog>
+
+<!-- settings dialog -->
+<dialog id="setDlg">
+  <h2>Settings</h2>
+  <div class="pane">
+    <p>Change password. Your saved codes are re-encrypted with the new one.</p>
+    <input id="curPw" type="password" placeholder="Current password" autocomplete="current-password">
+    <input id="newPw" type="password" placeholder="New password (8+ characters)" autocomplete="new-password">
+    <input id="newPw2" type="password" placeholder="Repeat new password" autocomplete="new-password">
+    <button class="btn primary" id="changePw">Change password</button>
+  </div>
+  <div id="setMsg" class="err"></div>
+  <div class="dlg-actions"><button class="btn ghost" id="closeSet">Close</button></div>
+</dialog>
+
+<div id="toast"></div>
+
+<script src="/jsQR.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+let timer = null, accounts = [], sig = '', authSetup = false;
+const IDLE_MS = 5 * 60 * 1000;           // auto-lock after 5 minutes without activity
+let lastAct = Date.now();
+['mousemove', 'keydown', 'pointerdown', 'scroll'].forEach(ev =>
+  addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true }));
+
+function toast(t) {
+  const x = $('#toast'); x.textContent = t; x.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => x.classList.remove('show'), 1800);
+}
+
+async function api(url, method = 'GET', body) {
+  const r = await fetch(url, {
+    method, headers: { 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { showAuth(false); throw new Error('Please log in'); }
+  if (!r.ok) throw new Error(j.error || 'Something went wrong');
+  return j;
+}
+
+/* ---------- auth screen ---------- */
+function showAuth(setup) {
+  authSetup = setup; clearInterval(timer);
+  $$('dialog[open]').forEach(d => d.close());
+  $('#view-app').classList.add('hidden');
+  $('#view-auth').classList.remove('hidden');
+  $('#authTitle').textContent = setup ? 'Create your password' : 'Welcome back';
+  $('#authSub').textContent = setup
+    ? 'This password protects and encrypts your codes. It cannot be recovered, so choose one you will remember.'
+    : 'Enter your password to unlock your codes.';
+  $('#pw2').classList.toggle('hidden', !setup);
+  $('#authBtn').textContent = setup ? 'Create & unlock' : 'Unlock';
+  $('#authMsg').textContent = '';
+  $('#pw').focus();
+}
+
+async function submitAuth() {
+  const pw = $('#pw').value;
+  if (authSetup) {
+    if (pw.length < 8) { $('#authMsg').textContent = 'Use at least 8 characters'; return; }
+    if (pw !== $('#pw2').value) { $('#authMsg').textContent = 'Passwords do not match'; return; }
+  }
+  const r = await fetch(authSetup ? '/api/setup' : '/api/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: pw })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { $('#authMsg').textContent = j.error || 'Error'; return; }
+  $('#pw').value = ''; $('#pw2').value = '';
+  showApp();
+}
+$('#authBtn').onclick = submitAuth;
+['#pw', '#pw2'].forEach(s => $(s).addEventListener('keydown', e => { if (e.key === 'Enter') submitAuth(); }));
+
+async function lock() {
+  try { await fetch('/api/logout', { method: 'POST' }); } catch {}
+  accounts = []; sig = ''; $('#list').replaceChildren();
+  showAuth(false);
+}
+$('#lockBtn').onclick = lock;
+
+/* ---------- code list ---------- */
+const COLORS = ['#3fc1ff', '#7c8cff', '#37d6a7', '#ffb347', '#ff7a9c', '#b57cff'];
+const colorOf = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
+const RING = 2 * Math.PI * 15;
+const fmt = c => c.length === 6 ? c.slice(0, 3) + ' ' + c.slice(3) : c.length === 8 ? c.slice(0, 4) + ' ' + c.slice(4) : c;
+
+function buildCard(a) {
+  const card = el('div', 'card'); card.id = 'c' + a.id;
+  const name = a.issuer || a.label || '?';
+  const av = el('div', 'avatar', name[0].toUpperCase()); av.style.background = colorOf(name);
+  const info = el('div', 'info');
+  info.append(el('div', 'issuer', a.issuer || '(no service)'), el('div', 'label', a.label));
+  const code = el('div', 'code');
+  const ring = el('div', 'ring');
+  ring.innerHTML = '<svg viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="15"/><circle class="fg" cx="18" cy="18" r="15"/></svg><span class="sec"></span>';
+  ring.querySelector('.fg').style.strokeDasharray = RING;
+  const del = el('button', 'del', '✕'); del.title = 'Delete';
+  del.onclick = async e => {
+    e.stopPropagation();
+    if (!confirm('Delete "' + name + '"? You may lose access to that account if you have no backup.')) return;
+    try { await api('/api/accounts/' + a.id, 'DELETE'); sig = ''; refresh(); } catch (err) { toast(err.message); }
+  };
+  card.onclick = () => {
+    navigator.clipboard.writeText(card.dataset.code || '').then(() => toast('Code copied'));
+  };
+  card.append(av, info, code, ring, del);
+  return card;
+}
+
+function draw() {
+  const q = $('#search').value.trim().toLowerCase();
+  const list = accounts.filter(a => (a.issuer + ' ' + a.label).toLowerCase().includes(q));
+  $('#empty').classList.toggle('hidden', accounts.length > 0);
+  $('#nomatch').classList.toggle('hidden', !(accounts.length > 0 && list.length === 0));
+
+  const newSig = list.map(a => a.id + '|' + a.issuer + '|' + a.label).join(',');
+  if (newSig !== sig) {
+    sig = newSig;
+    const box = $('#list'); box.replaceChildren();
+    for (const a of list) box.append(buildCard(a));
+  }
+  for (const a of list) {
+    const card = document.getElementById('c' + a.id); if (!card) continue;
+    card.dataset.code = a.code;
+    card.querySelector('.code').textContent = fmt(a.code);
+    card.querySelector('.sec').textContent = a.remaining;
+    card.querySelector('.fg').style.strokeDashoffset = RING * (1 - a.remaining / a.period);
+    card.classList.toggle('low', a.remaining <= 5);
+  }
+}
+$('#search').addEventListener('input', () => { sig = ''; draw(); });
+
+async function refresh() {
+  if (Date.now() - lastAct > IDLE_MS) { lock(); return; }
+  try { accounts = await api('/api/codes'); } catch { return; }
+  draw();
+}
+
+function showApp() {
+  $('#view-auth').classList.add('hidden');
+  $('#view-app').classList.remove('hidden');
+  lastAct = Date.now(); sig = '';
+  refresh(); clearInterval(timer); timer = setInterval(refresh, 1000);
+}
+
+/* ---------- add dialog ---------- */
+const addMsg = (t, ok) => { const m = $('#addMsg'); m.textContent = t || ''; m.classList.toggle('ok', !!ok); };
+$('#openAdd').onclick = () => { addMsg(''); $('#addDlg').showModal(); };
+$('#closeAdd').onclick = () => $('#addDlg').close();
+$('#addDlg').addEventListener('close', () => stopScan());
+
+$$('.tab').forEach(t => t.onclick = () => {
+  $$('.tab').forEach(x => x.classList.toggle('active', x === t));
+  $$('#addDlg .pane').forEach(p => p.classList.toggle('hidden', p.id !== t.dataset.pane));
+  addMsg('');
+});
+
+async function addUri(uri) {
+  try {
+    await api('/api/accounts', 'POST', { uri });
+    $('#addDlg').close(); toast('Account added'); refresh();
+  } catch (e) { addMsg(e.message); }
+}
+
+let scanStop = () => {};
+function stopScan() { scanStop(); scanStop = () => {}; }
+
+$('#startScan').onclick = async () => {
+  stopScan();
+  let stream;
+  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }); }
+  catch { addMsg('Screen sharing was cancelled.'); return; }
+  const v = document.createElement('video'); v.muted = true; v.srcObject = stream; await v.play();
+  const cv = document.createElement('canvas');
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  let alive = true;
+  scanStop = () => { alive = false; stream.getTracks().forEach(t => t.stop()); };
+  stream.getVideoTracks()[0].addEventListener('ended', () => { alive = false; });
+  const t0 = Date.now();
+  addMsg('Scanning... show the QR code on the shared screen.', true);
+  const tick = async () => {
+    if (!alive) return;
+    cv.width = v.videoWidth; cv.height = v.videoHeight;
+    ctx.drawImage(v, 0, 0);
+    const d = ctx.getImageData(0, 0, cv.width, cv.height);
+    const q = jsQR(d.data, d.width, d.height);
+    if (q && q.data.startsWith('otpauth://')) { stopScan(); await addUri(q.data); return; }
+    if (Date.now() - t0 > 60000) { stopScan(); addMsg('No QR code found. Try again.'); return; }
+    setTimeout(tick, 250);
+  };
+  tick();
+};
+
+$('#file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f);
+    const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+    const ctx = cv.getContext('2d'); ctx.drawImage(bmp, 0, 0);
+    const d = ctx.getImageData(0, 0, cv.width, cv.height);
+    const q = jsQR(d.data, d.width, d.height);
+    if (q && q.data.startsWith('otpauth://')) await addUri(q.data);
+    else addMsg('No valid QR code found in that image.');
+  } catch { addMsg('Could not read that image.'); }
+  e.target.value = '';
+};
+
+$('#addManual').onclick = async () => {
+  try {
+    await api('/api/accounts', 'POST', {
+      issuer: $('#mIssuer').value, label: $('#mLabel').value, secret: $('#mSecret').value
+    });
+    $('#mIssuer').value = $('#mLabel').value = $('#mSecret').value = '';
+    $('#addDlg').close(); toast('Account added'); refresh();
+  } catch (e) { addMsg(e.message); }
+};
+
+/* ---------- settings dialog ---------- */
+const setMsg = (t, ok) => { const m = $('#setMsg'); m.textContent = t || ''; m.classList.toggle('ok', !!ok); };
+$('#openSet').onclick = () => { setMsg(''); $('#setDlg').showModal(); };
+$('#closeSet').onclick = () => $('#setDlg').close();
+$('#changePw').onclick = async () => {
+  if ($('#newPw').value !== $('#newPw2').value) return setMsg('New passwords do not match');
+  try {
+    await api('/api/password', 'POST', { current: $('#curPw').value, next: $('#newPw').value });
+    $('#curPw').value = $('#newPw').value = $('#newPw2').value = '';
+    setMsg('Password changed', true);
+  } catch (e) { setMsg(e.message); }
+};
+
+/* ---------- start ---------- */
+(async () => {
+  const st = await fetch('/api/status').then(r => r.json()).catch(() => null);
+  if (!st) return;
+  if (st.authed) showApp(); else showAuth(st.setup);
+})();
+</script>
+</body>
+</html>
