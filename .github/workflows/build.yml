@@ -1,0 +1,61 @@
+name: Build Authenticator
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Fetch jsQR
+        shell: pwsh
+        run: |
+          npm install jsqr@1.4.0 --no-save
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item node_modules/jsqr/dist/jsQR.js src/public/jsQR.js
+
+      - name: Make .ico from icon.png
+        shell: pwsh
+        run: |
+          pip install pillow
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -c "from PIL import Image; Image.open('assets/icon.png').save('assets/icon.ico', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Build exe
+        shell: pwsh
+        run: |
+          node --experimental-sea-config sea-config.json
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item (Get-Command node).Source dist/Authenticator.exe
+
+          Invoke-WebRequest https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe -OutFile rcedit.exe
+          ./rcedit.exe dist/Authenticator.exe --set-icon assets/icon.ico --set-version-string ProductName "Authenticator" --set-version-string FileDescription "Portable Authenticator"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          npx --yes postject dist/Authenticator.exe NODE_SEA_BLOB sea-prep.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Authenticator-win-x64
+          path: dist/Authenticator.exe
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Authenticator.exe
